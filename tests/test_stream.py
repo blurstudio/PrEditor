@@ -425,3 +425,21 @@ def test_closed_old_stream(manager):
 
     # Closing the Director doesn't raise on the already closed stream
     director.close()
+
+
+def test_broken_old_stream(manager):
+    """An old_stream that raises OSError, like a dead pipe, is dropped.
+
+    Writes are still recorded by the manager instead of raising.
+    """
+
+    class BrokenStream(io.StringIO):
+        def write(self, msg):
+            raise OSError(22, "Invalid argument")
+
+    director = Director(manager, "test_out", old_stream=BrokenStream())
+
+    director.write("Written to a broken stream")
+    director.flush()
+    assert manager.get_value() == "[test_out:Written to a broken stream]"
+    assert director.buffer.raw.old_stream is None
