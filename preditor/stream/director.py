@@ -53,10 +53,22 @@ class _DirectorBuffer(io.RawIOBase):
         self.old_stream = old_stream
         self.name = name
 
+    def _call_old_stream(self, func, *args):
+        """Calls func, and stops forwarding to old_stream if it raises OSError.
+
+        A pythonw process launched by `habw` can inherit a pipe nobody reads any
+        more. Writing to it raises OSError, which would hide output and tracebacks
+        that the manager can still show.
+        """
+        try:
+            func(*args)
+        except OSError:
+            self.old_stream = None
+
     def flush(self):
         old_stream = _open_stream(self.old_stream)
         if old_stream:
-            old_stream.flush()
+            self._call_old_stream(old_stream.flush)
         super().flush()
 
     def writable(self):
@@ -72,7 +84,7 @@ class _DirectorBuffer(io.RawIOBase):
 
         old_stream = _open_stream(self.old_stream)
         if old_stream:
-            old_stream.write(msg)
+            self._call_old_stream(old_stream.write, msg)
 
         return len(b)
 
